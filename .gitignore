@@ -1,1 +1,1 @@
-safe-offload-state/
+# state lives outside the repo (~/.safe-offload by default)

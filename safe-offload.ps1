@@ -1,12 +1,12 @@
 # Moves old folders to cloud storage with rclone and deletes them locally only after the copy is verified.
 #
 # Run the steps one at a time; each one checks the step before it:
-#   list    freezes the list of subfolders of -Source where nothing changed since -OlderThan (read only)
-#   copy    rclone COPY (never sync) of the frozen folders to -Remote, in the background unless -Wait
+#   list    freezes the list of subfolders of -Source where nothing changed since -OlderThan (writes only its state)
+#   copy    rclone COPY --immutable (never sync, never overwrite) of the frozen folders, in the background unless -Wait
 #   status  is the copy still running, last lines of its log
 #   check   rclone check --one-way: every local file must be on the remote with the same size and hash
 #   delete  deletes only folders from the frozen list, only if check passed, only if nothing in them
-#           changed since the list was frozen, and only if the remote holds at least as many files
+#           changed since the list was frozen, and only if a fresh check of that one folder passes again
 #
 # Example:
 #   powershell -NoProfile -File safe-offload.ps1 -Step list -Source D:\old-projects -Remote gdrive:archive/old-projects
@@ -44,7 +44,7 @@ function Get-Newest($dir) {
 function Get-FreeGB { [math]::Round(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($Source))).AvailableFreeSpace / 1GB, 2) }
 function Assert-SameRun {
     if (-not (Test-Path $List)) { Stop-With 'No frozen list. Run -Step list first.' }
-    $m = Get-Content $Meta
+    $m = Get-Content -Encoding UTF8 $Meta
     if ($m[0] -ne $Source -or $m[1] -ne $Remote) { Stop-With "The frozen list belongs to $($m[0]) -> $($m[1]), not to this -Source/-Remote. Use another -StateDir or run -Step list again." }
 }
 function Test-CopyRunning { (Test-Path $PidFile) -and (Get-Process -Id (Get-Content $PidFile) -ErrorAction SilentlyContinue) }
@@ -70,7 +70,8 @@ switch ($Step) {
         if (Test-CopyRunning) { Stop-With 'A copy is already running.' }
         Remove-Item $CheckOk -ErrorAction SilentlyContinue
         $log = Join-Path $StateDir 'copy.log'
-        $a = @('copy', $Source, $Remote) + $ConfArgs + @('--filter-from', $Filter,
+        # --immutable: a file that already exists on the remote with other content is an error, never overwritten
+        $a = @('copy', $Source, $Remote) + $ConfArgs + @('--filter-from', $Filter, '--immutable',
                '--transfers', '4', '--checkers', '8', '--tpslimit', '6',
                '--log-file', $log, '--log-level', 'INFO', '--stats', '5m')
         if ($Wait) {
@@ -99,7 +100,7 @@ switch ($Step) {
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($code -eq 0) { (Get-Date).ToString('o') | Set-Content $CheckOk; 'CHECK OK: every file is on the remote with the same size and hash.' }
-        else { "CHECK FAILED (exit $code), nothing will be deleted. Differences in $log" }
+        else { Stop-With "CHECK FAILED (exit $code), nothing will be deleted. Differences in $log" }
     }
     'delete' {
         Assert-SameRun
@@ -107,19 +108,19 @@ switch ($Step) {
         $okTime = [datetime](Get-Content $CheckOk)
         $listTime = (Get-Item $List).LastWriteTime
         $before = Get-FreeGB; $deleted = 0; $skipped = @()
-        foreach ($name in Get-Content $List) {
+        foreach ($name in Get-Content -Encoding UTF8 $List) {
             if (-not $name) { continue }
             $d = Join-Path $Source $name
-            if (-not (Test-Path -LiteralPath $d)) { continue }
+            if (-not (Test-Path -LiteralPath $d)) { $skipped += "$name (no longer in the source)"; continue }
             if ((Get-Newest $d) -gt $listTime) { $skipped += "$name (changed after the list was frozen)"; continue }
-            # independent second check: the remote must hold at least as many files as the local folder
-            $loc = @(Get-ChildItem -LiteralPath $d -Recurse -File -Force).Count
+            # Fresh hash check of this one folder right before deleting it. Hours can pass between check and
+            # delete: a file overwritten with an old timestamp, or a folder renamed into this name, would pass the
+            # timestamp test above but fails here.
             $ErrorActionPreference = 'Continue'
-            $rem = @(& $Rclone lsf "$Remote/$name" -R --files-only @ConfArgs --tpslimit 6 -q 2>$null).Count
+            & $Rclone check $d "$Remote/$name" @ConfArgs --one-way --checkers 8 --tpslimit 6 -q 2>$null
             $code = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
-            if ($code -ne 0) { $skipped += "$name (rclone lsf exit $code)"; continue }
-            if ($rem -lt $loc) { $skipped += "$name (remote $rem files / local $loc)"; continue }
+            if ($code -ne 0) { $skipped += "$name (fresh check against the remote failed, exit $code)"; continue }
             Remove-Item -LiteralPath $d -Recurse -Force; $deleted++
         }
         "Deleted {0} folders, freed {1:N2} GB, free now {2:N2} GB. Check passed at {3}." -f $deleted, ((Get-FreeGB) - $before), (Get-FreeGB), $okTime
