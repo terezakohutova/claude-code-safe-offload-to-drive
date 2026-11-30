@@ -4,7 +4,8 @@
 #   powershell -NoProfile -File tests\run-tests.ps1 -Rclone C:\tools\rclone.exe
 param([string]$Rclone = 'rclone')
 $ErrorActionPreference = 'Stop'
-$script = Join-Path (Split-Path $PSScriptRoot -Parent) 'safe-offload.ps1'
+if (-not (Get-Command $Rclone -ErrorAction SilentlyContinue)) { Write-Host "rclone not found ($Rclone). Install it or pass -Rclone <path>."; exit 1 }
+$script =Join-Path (Split-Path $PSScriptRoot -Parent) 'safe-offload.ps1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('safe-offload-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 # a diacritic in the source path and in one folder name: Windows PowerShell 5.1 reads state files as ANSI unless told otherwise
 $cz = [string][char]0x10D + [char]0x159 + [char]0x17E

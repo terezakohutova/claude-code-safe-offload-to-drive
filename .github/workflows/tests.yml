@@ -12,7 +12,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Install rclone
-        run: choco install rclone -y --no-progress
-      - name: End-to-end tests (local folder as the remote, no network)
-        run: powershell -NoProfile -File tests\run-tests.ps1
+      - name: Download rclone
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://downloads.rclone.org/rclone-current-windows-amd64.zip -OutFile "$env:RUNNER_TEMP\rclone.zip"
+          Expand-Archive "$env:RUNNER_TEMP\rclone.zip" -DestinationPath "$env:RUNNER_TEMP\rclone"
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP\rclone" -Recurse -Filter rclone.exe | Select-Object -First 1).FullName
+          & $exe version
+          "RCLONE=$exe" >> $env:GITHUB_ENV
+      - name: End-to-end tests in Windows PowerShell 5.1 (local folder as the remote, no network)
+        shell: pwsh
+        run: powershell -NoProfile -File tests\run-tests.ps1 -Rclone $env:RCLONE
