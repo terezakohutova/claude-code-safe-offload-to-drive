@@ -12,7 +12,7 @@ The disk is full and a few folders of old projects are the obvious thing to move
 
 The per-folder refusals are there because `check` and `delete` can be hours apart. Someone (or some agent) can keep working in a folder after it was frozen, a remote can lose files after it was checked, a restore can overwrite a file with one that carries an old date, or a folder can be renamed into a checked name. A timestamp alone misses the last two, so `delete` hashes each folder again right before it removes it. In every case the folder stays where it is and the output says why.
 
-One PowerShell file, Windows PowerShell 5.1 or PowerShell 7, plus [rclone](https://rclone.org) with a remote you already set up (`rclone config`). I run it from Claude Code: the agent runs `list`, shows me what got frozen, and only goes on to `copy`, `check` and `delete` when I say so.
+One PowerShell file (tested on Windows PowerShell 5.1), plus [rclone](https://rclone.org) with a remote you already set up (`rclone config`). I run it from Claude Code: the agent runs `list`, shows me what got frozen, and only goes on to `copy`, `check` and `delete` when I say so.
 
 ## Run it
 
@@ -42,7 +42,7 @@ powershell -NoProfile -File tests\run-tests.ps1
 powershell -NoProfile -File tests\run-tests.ps1 -Rclone C:\tools\rclone.exe
 ```
 
-The tests build throwaway folders in the temp directory and use a second local folder as the "remote", which rclone accepts with no config, so nothing leaves the machine. They cover the happy path, a source path and a folder name with diacritics, a folder with brackets in its name, a folder changed after `list`, a corrupted remote file, a remote file lost after `check`, a file overwritten after `check` with an old date, a folder renamed into a checked name, a remote file that `copy` must not overwrite, and a state folder from another source. The last four, the diacritics and the exit code came from a blind review of the first version, which found two ways that version could delete data. [examples/test-run.txt](examples/test-run.txt) is the output of one run, with the temp path shortened to `%TEMP%` (a non-UTF-8 console prints the diacritics as plain letters). CI runs them on Windows.
+The tests build throwaway folders in the temp directory and use a second local folder as the "remote", which rclone accepts with no config, so nothing leaves the machine. They cover the happy path, a source path and a folder name with diacritics, a folder with brackets in its name, a folder changed after `list`, a corrupted remote file, a remote file lost after `check`, a file overwritten after `check` with an old date, a folder renamed into a checked name, a remote file that `copy` must not overwrite, and a state folder from another source. The overwritten file, the renamed folder, the remote file `copy` must not overwrite, the diacritics and the exit code came from a blind review of the first version, which found two ways that version could delete data. [examples/test-run.txt](examples/test-run.txt) is the output of one run, with the temp path shortened to `%TEMP%` (a non-UTF-8 console prints the diacritics as plain letters). CI runs them on Windows.
 
 ## License
 
