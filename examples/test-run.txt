@@ -1,0 +1,50 @@
+== 1. Happy path
+PS> safe-offload.ps1 -Step list 
+    Frozen: 3 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-13a9b38d\state\folders.txt
+      old-alpha
+      old-beta [2024]
+      old-gamma
+  PASS  list freezes the 3 old folders
+  PASS  a folder changed yesterday is not listed
+PS> safe-offload.ps1 -Step delete 
+    Check did not pass or did not run, deleting nothing.
+  PASS  delete refuses before check
+PS> safe-offload.ps1 -Step copy -Wait
+    Copy finished. Log: %TEMP%\safe-offload-test-13a9b38d\state\copy.log
+  PASS  copy reaches a folder name with brackets
+  PASS  copy leaves the unlisted folder alone
+PS> safe-offload.ps1 -Step check 
+    CHECK OK: every file is on the remote with the same size and hash.
+  PASS  check passes on an exact copy
+PS> safe-offload.ps1 -Step delete 
+    Deleted 2 folders, freed 0,00 GB, free now 59,79 GB. Check passed at 30.11.2026 14:16:41.
+    Skipped, kept locally: old-gamma (changed after the list was frozen)
+  PASS  verified folder is deleted
+  PASS  verified folder with brackets is deleted
+  PASS  folder changed after the list is kept
+  PASS  fresh folder is kept
+  PASS  delete says why it kept old-gamma
+== 2. A bad copy blocks deletion
+PS> safe-offload.ps1 -Step list 
+    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-13a9b38d\state\folders.txt
+      old-epsilon
+PS> safe-offload.ps1 -Step copy -Wait
+    Copy finished. Log: %TEMP%\safe-offload-test-13a9b38d\state\copy.log
+PS> safe-offload.ps1 -Step check 
+    CHECK FAILED (exit 1), nothing will be deleted. Differences in %TEMP%\safe-offload-test-13a9b38d\state\check.log
+  PASS  check fails when a remote file differs
+PS> safe-offload.ps1 -Step delete 
+    Check did not pass or did not run, deleting nothing.
+  PASS  nothing deleted after a failed check
+== 3. A remote file missing after check is caught by the second check
+PS> safe-offload.ps1 -Step check 
+    CHECK OK: every file is on the remote with the same size and hash.
+PS> safe-offload.ps1 -Step delete 
+    Deleted 0 folders, freed 0,00 GB, free now 59,79 GB. Check passed at 30.11.2026 14:16:46.
+    Skipped, kept locally: old-epsilon (remote 1 files / local 2)
+  PASS  folder kept when the remote has fewer files than local
+  PASS  delete reports the file count mismatch
+== 4. State from another source is refused
+  PASS  delete refuses a list frozen for another source
+
+16 passed, 0 failed
