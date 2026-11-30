@@ -51,7 +51,11 @@ function Test-CopyRunning { (Test-Path $PidFile) -and (Get-Process -Id (Get-Cont
 
 switch ($Step) {
     'list' {
-        $dirs = @(Get-ChildItem -LiteralPath $Source -Directory -Force | Where-Object { (-not $Only -or $_.Name -in $Only) -and (Get-Newest $_.FullName) -lt $OlderThan })
+        $all = @(Get-ChildItem -LiteralPath $Source -Directory -Force)
+        # a leftover <name>.offload-pending (an interrupted or skipped delete) is never offloaded under that name
+        $pending = @($all | Where-Object { $_.Name -like '*.offload-pending' })
+        if ($pending) { "Not listed, left over from an earlier delete (check and rename back by hand): $($pending.Name -join ', ')" }
+        $dirs = @($all | Where-Object { $_.Name -notlike '*.offload-pending' -and (-not $Only -or $_.Name -in $Only) -and (Get-Newest $_.FullName) -lt $OlderThan })
         if ($Only) { $missing = $Only | Where-Object { $_ -notin $dirs.Name }; if ($missing) { "Left out (missing or changed after $($OlderThan.ToString('d'))): $($missing -join ', ')" } }
         $utf8 = New-Object Text.UTF8Encoding($false)   # no BOM: a BOM breaks the first rclone filter rule
         [IO.File]::WriteAllLines($List, [string[]]@($dirs | ForEach-Object { $_.Name }), $utf8)
@@ -118,7 +122,7 @@ switch ($Step) {
             # open makes the rename fail, so that folder is skipped.
             $q = Join-Path $Source ($name + '.offload-pending')
             if (Test-Path -LiteralPath $q) { $skipped += "$name ($q already exists)"; continue }
-            try { [IO.Directory]::Move($d, $q) } catch { $skipped += "$name (in use, could not be moved aside)"; continue }
+            try { [IO.Directory]::Move($d, $q) } catch { $skipped += "$name (could not be moved aside, e.g. a file in it is open: $($_.Exception.InnerException.Message -replace '\s+$', ''))"; continue }
             # Fresh hash check of exactly what will be deleted. Hours can pass between check and delete: a file
             # overwritten with an old timestamp, or a folder renamed into this name, passes the timestamp test
             # above but fails here.

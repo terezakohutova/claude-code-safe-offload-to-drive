@@ -1,6 +1,6 @@
 == 1. Happy path
 PS> safe-offload.ps1 -Step list 
-    Frozen: 4 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c22818ed\state\folders.txt
+    Frozen: 4 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
       old-alpha
       old-beta [2024]
       old-gamma
@@ -11,14 +11,14 @@ PS> safe-offload.ps1 -Step delete
     Check did not pass or did not run, deleting nothing.
   PASS  delete refuses before check
 PS> safe-offload.ps1 -Step copy -Wait
-    Copy finished. Log: %TEMP%\safe-offload-test-c22818ed\state\copy.log
+    Copy finished. Log: %TEMP%\safe-offload-test-c3c7d137\state\copy.log
   PASS  copy reaches a folder name with brackets
   PASS  copy leaves the unlisted folder alone
 PS> safe-offload.ps1 -Step check 
     CHECK OK: every file is on the remote with the same size and hash.
   PASS  check passes on an exact copy
 PS> safe-offload.ps1 -Step delete 
-    Deleted 3 folders, freed 0,00 GB, free now 59,06 GB. Check passed at 30.11.2026 14:44:29.
+    Deleted 3 folders, freed 0,00 GB, free now 59,04 GB. Check passed at 30.11.2026 14:49:27.
     Skipped, kept locally: old-gamma (changed after the list was frozen)
   PASS  verified folder is deleted
   PASS  verified folder with brackets is deleted
@@ -28,12 +28,12 @@ PS> safe-offload.ps1 -Step delete
   PASS  delete says why it kept old-gamma
 == 2. A bad copy blocks deletion
 PS> safe-offload.ps1 -Step list 
-    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c22818ed\state\folders.txt
+    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
       old-epsilon
 PS> safe-offload.ps1 -Step copy -Wait
-    Copy finished. Log: %TEMP%\safe-offload-test-c22818ed\state\copy.log
+    Copy finished. Log: %TEMP%\safe-offload-test-c3c7d137\state\copy.log
 PS> safe-offload.ps1 -Step check 
-    CHECK FAILED (exit 1), nothing will be deleted. Differences in %TEMP%\safe-offload-test-c22818ed\state\check.log
+    CHECK FAILED (exit 1), nothing will be deleted. Differences in %TEMP%\safe-offload-test-c3c7d137\state\check.log
   PASS  check fails when a remote file differs
   PASS  a failed check exits non-zero
 PS> safe-offload.ps1 -Step delete 
@@ -43,61 +43,67 @@ PS> safe-offload.ps1 -Step delete
 PS> safe-offload.ps1 -Step check 
     CHECK OK: every file is on the remote with the same size and hash.
 PS> safe-offload.ps1 -Step delete 
-    Deleted 0 folders, freed 0,00 GB, free now 59,06 GB. Check passed at 30.11.2026 14:44:39.
+    Deleted 0 folders, freed 0,00 GB, free now 59,04 GB. Check passed at 30.11.2026 14:49:33.
     Skipped, kept locally: old-epsilon (fresh check against the remote failed, exit 1)
   PASS  folder kept when a remote file went missing after check
   PASS  delete says why
 == 5. A file overwritten after check, with an old timestamp, is caught
 PS> safe-offload.ps1 -Step list 
-    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c22818ed\state\folders.txt
+    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
       old-zeta
 PS> safe-offload.ps1 -Step copy -Wait
-    Copy finished. Log: %TEMP%\safe-offload-test-c22818ed\state\copy.log
+    Copy finished. Log: %TEMP%\safe-offload-test-c3c7d137\state\copy.log
 PS> safe-offload.ps1 -Step check 
     CHECK OK: every file is on the remote with the same size and hash.
 PS> safe-offload.ps1 -Step delete 
-    Deleted 0 folders, freed 0,00 GB, free now 59,06 GB. Check passed at 30.11.2026 14:44:45.
+    Deleted 0 folders, freed 0,00 GB, free now 59,04 GB. Check passed at 30.11.2026 14:49:37.
     Skipped, kept locally: old-zeta (fresh check against the remote failed, exit 1)
   PASS  overwritten file with an old timestamp is kept
 == 6. A folder renamed into a checked name after check is caught
 PS> safe-offload.ps1 -Step list -Only old-eta
-    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c22818ed\state\folders.txt
+    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
       old-eta
 PS> safe-offload.ps1 -Step copy -Wait
-    Copy finished. Log: %TEMP%\safe-offload-test-c22818ed\state\copy.log
+    Copy finished. Log: %TEMP%\safe-offload-test-c3c7d137\state\copy.log
 PS> safe-offload.ps1 -Step check 
     CHECK OK: every file is on the remote with the same size and hash.
 PS> safe-offload.ps1 -Step delete 
-    Deleted 0 folders, freed 0,00 GB, free now 59,06 GB. Check passed at 30.11.2026 14:44:58.
+    Deleted 0 folders, freed 0,00 GB, free now 59,04 GB. Check passed at 30.11.2026 14:49:41.
     Skipped, kept locally: old-eta (fresh check against the remote failed, exit 1)
   PASS  a different folder under the checked name is kept
 == 7. Copy never overwrites a different file already on the remote
 PS> safe-offload.ps1 -Step list 
-    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c22818ed\state\folders.txt
+    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
       old-iota
 PS> safe-offload.ps1 -Step copy -Wait
-    rclone copy failed (exit 6), see %TEMP%\safe-offload-test-c22818ed\state\copy.log
+    rclone copy failed (exit 6), see %TEMP%\safe-offload-test-c3c7d137\state\copy.log
   PASS  copy fails instead of overwriting
   PASS  the remote file is unchanged
 == 8. A folder with a file held open is moved aside only when free, never deleted while in use
 PS> safe-offload.ps1 -Step list 
-    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c22818ed\state\folders.txt
+    Frozen: 1 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
       old-kappa
 PS> safe-offload.ps1 -Step copy -Wait
-    Copy finished. Log: %TEMP%\safe-offload-test-c22818ed\state\copy.log
+    Copy finished. Log: %TEMP%\safe-offload-test-c3c7d137\state\copy.log
 PS> safe-offload.ps1 -Step check 
     CHECK OK: every file is on the remote with the same size and hash.
   PASS  copy keeps empty subfolders
 PS> safe-offload.ps1 -Step delete 
-    Deleted 0 folders, freed 0,00 GB, free now 59,06 GB. Check passed at 30.11.2026 14:45:25.
-    Skipped, kept locally: old-kappa (in use, could not be moved aside)
+    Deleted 0 folders, freed 0,00 GB, free now 59,04 GB. Check passed at 30.11.2026 14:49:45.
+    Skipped, kept locally: old-kappa (could not be moved aside, e.g. a file in it is open: Access to the path ... is denied.)
   PASS  folder with an open file is kept
-  PASS  delete says the folder is in use
+  PASS  delete says the folder could not be moved aside
 PS> safe-offload.ps1 -Step delete 
-    Deleted 1 folders, freed 0,00 GB, free now 59,06 GB. Check passed at 30.11.2026 14:45:25.
+    Deleted 1 folders, freed 0,00 GB, free now 59,04 GB. Check passed at 30.11.2026 14:49:45.
   PASS  deleted once the file is closed
   PASS  no quarantine folder left behind
+== 10. A leftover .offload-pending folder is never listed
+PS> safe-offload.ps1 -Step list 
+    Not listed, left over from an earlier delete (check and rename back by hand): old-lambda.offload-pending
+    Frozen: 0 folders, 0,00 MB, nothing changed since 23.11.2026. List: %TEMP%\safe-offload-test-c3c7d137\state\folders.txt
+  PASS  leftover pending folder is not frozen
+  PASS  list warns about it
 == 9. State from another source is refused
   PASS  delete refuses a list frozen for another source
 
-27 passed, 0 failed
+29 passed, 0 failed

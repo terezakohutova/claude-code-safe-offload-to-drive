@@ -129,10 +129,17 @@ try {
     Step 'delete'
     $h.Close()
     Assert (Test-Path -LiteralPath (Join-Path $src 'old-kappa\file1.txt')) 'folder with an open file is kept'
-    Assert ($last -match 'old-kappa \(in use') 'delete says the folder is in use'
+    Assert ($last -match 'old-kappa \(could not be moved aside') 'delete says the folder could not be moved aside'
     Step 'delete'
     Assert (-not (Test-Path -LiteralPath (Join-Path $src 'old-kappa'))) 'deleted once the file is closed'
     Assert (-not (Test-Path -LiteralPath (Join-Path $src 'old-kappa.offload-pending'))) 'no quarantine folder left behind'
+
+    "== 10. A leftover .offload-pending folder is never listed"
+    Reset-Run
+    Make-Folder 'old-lambda.offload-pending' 40 1
+    Step 'list'
+    Assert ($last -match 'Frozen: 0 folders') 'leftover pending folder is not frozen'
+    Assert ($last -match 'left over from an earlier delete') 'list warns about it'
 
     "== 9. State from another source is refused"
     $ErrorActionPreference = 'Continue'
