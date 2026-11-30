@@ -117,7 +117,24 @@ try {
     Assert ($code -ne 0) 'copy fails instead of overwriting'
     Assert ((Get-Content -LiteralPath (Join-Path $dst 'old-iota\file1.txt')) -eq 'remote-only version') 'the remote file is unchanged'
 
-    "== 8. State from another source is refused"
+    "== 8. A folder with a file held open is moved aside only when free, never deleted while in use"
+    Reset-Run
+    Make-Folder 'old-kappa' 40 1
+    New-Item -ItemType Directory -Force (Join-Path $src 'old-kappa\empty-sub') | Out-Null
+    (Get-Item -LiteralPath (Join-Path $src 'old-kappa\empty-sub')).LastWriteTime = (Get-Date).AddDays(-40)
+    (Get-Item -LiteralPath (Join-Path $src 'old-kappa')).LastWriteTime = (Get-Date).AddDays(-40)
+    Step 'list'; Step 'copy' @('-Wait'); Step 'check'
+    Assert (Test-Path -LiteralPath (Join-Path $dst 'old-kappa\empty-sub')) 'copy keeps empty subfolders'
+    $h = [IO.File]::Open((Join-Path $src 'old-kappa\file1.txt'), 'Open', 'Read', 'None')
+    Step 'delete'
+    $h.Close()
+    Assert (Test-Path -LiteralPath (Join-Path $src 'old-kappa\file1.txt')) 'folder with an open file is kept'
+    Assert ($last -match 'old-kappa \(in use') 'delete says the folder is in use'
+    Step 'delete'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $src 'old-kappa'))) 'deleted once the file is closed'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $src 'old-kappa.offload-pending'))) 'no quarantine folder left behind'
+
+    "== 9. State from another source is refused"
     $ErrorActionPreference = 'Continue'
     $other = Join-Path $root 'other'; New-Item -ItemType Directory -Force $other | Out-Null
     $out = & powershell -NoProfile -File $script -Step delete -Source $other -Remote $dst -StateDir $state -Rclone $Rclone 2>&1 | Out-String

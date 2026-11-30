@@ -71,7 +71,7 @@ switch ($Step) {
         Remove-Item $CheckOk -ErrorAction SilentlyContinue
         $log = Join-Path $StateDir 'copy.log'
         # --immutable: a file that already exists on the remote with other content is an error, never overwritten
-        $a = @('copy', $Source, $Remote) + $ConfArgs + @('--filter-from', $Filter, '--immutable',
+        $a = @('copy', $Source, $Remote) + $ConfArgs + @('--filter-from', $Filter, '--immutable', '--create-empty-src-dirs',
                '--transfers', '4', '--checkers', '8', '--tpslimit', '6',
                '--log-file', $log, '--log-level', 'INFO', '--stats', '5m')
         if ($Wait) {
@@ -113,15 +113,25 @@ switch ($Step) {
             $d = Join-Path $Source $name
             if (-not (Test-Path -LiteralPath $d)) { $skipped += "$name (no longer in the source)"; continue }
             if ((Get-Newest $d) -gt $listTime) { $skipped += "$name (changed after the list was frozen)"; continue }
-            # Fresh hash check of this one folder right before deleting it. Hours can pass between check and
-            # delete: a file overwritten with an old timestamp, or a folder renamed into this name, would pass the
-            # timestamp test above but fails here.
+            # Move the folder out of the way first (an atomic rename on the same disk). Anything written to the
+            # old path from now on lands in a new folder that this run never touches, and a file someone holds
+            # open makes the rename fail, so that folder is skipped.
+            $q = Join-Path $Source ($name + '.offload-pending')
+            if (Test-Path -LiteralPath $q) { $skipped += "$name ($q already exists)"; continue }
+            try { [IO.Directory]::Move($d, $q) } catch { $skipped += "$name (in use, could not be moved aside)"; continue }
+            # Fresh hash check of exactly what will be deleted. Hours can pass between check and delete: a file
+            # overwritten with an old timestamp, or a folder renamed into this name, passes the timestamp test
+            # above but fails here.
             $ErrorActionPreference = 'Continue'
-            & $Rclone check $d "$Remote/$name" @ConfArgs --one-way --checkers 8 --tpslimit 6 -q 2>$null
+            & $Rclone check $q "$Remote/$name" @ConfArgs --one-way --checkers 8 --tpslimit 6 -q 2>$null
             $code = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
-            if ($code -ne 0) { $skipped += "$name (fresh check against the remote failed, exit $code)"; continue }
-            Remove-Item -LiteralPath $d -Recurse -Force; $deleted++
+            if ($code -ne 0) {
+                if (Test-Path -LiteralPath $d) { $skipped += "$name (fresh check failed, exit $code; kept as $q because $name was recreated meanwhile)" }
+                else { [IO.Directory]::Move($q, $d); $skipped += "$name (fresh check against the remote failed, exit $code)" }
+                continue
+            }
+            Remove-Item -LiteralPath $q -Recurse -Force; $deleted++
         }
         "Deleted {0} folders, freed {1:N2} GB, free now {2:N2} GB. Check passed at {3}." -f $deleted, ((Get-FreeGB) - $before), (Get-FreeGB), $okTime
         if ($skipped) { "Skipped, kept locally: $($skipped -join '; ')" }
