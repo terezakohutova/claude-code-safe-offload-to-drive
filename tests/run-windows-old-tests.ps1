@@ -176,6 +176,15 @@ public static class TestPriv {
         foreach ($priv in 'SeBackupPrivilege', 'SeRestorePrivilege', 'SeTakeOwnershipPrivilege') {
             if ([TestPriv]::Disable($priv)) { "  note  $priv was enabled in this shell, disabled for tests 18 and 18c" }
         }
+        # Access for TrustedInstaller only. Written as a whole DACL: icacls /inheritance:r /grant:r keeps any
+        # explicit entries the folder already had (GitHub's runners give SYSTEM and Administrators explicit
+        # full access on new folders in Temp), and then an administrator could still list it.
+        function Lock-ForTrustedInstaller([string]$path) {
+            $ti = (New-Object Security.Principal.NTAccount 'NT SERVICE\TrustedInstaller').Translate([Security.Principal.SecurityIdentifier]).Value
+            $sd = New-Object Security.AccessControl.DirectorySecurity
+            $sd.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;$ti)", [Security.AccessControl.AccessControlSections]::Access)
+            [IO.Directory]::SetAccessControl($path, $sd)
+        }
         $o18 = Join-Path $root 'r18\Windows.old'; New-FakeOld $o18
         $canary = Join-Path $root 'canary'; New-Item -ItemType Directory -Force $canary | Out-Null
         'do not touch' | Set-Content (Join-Path $canary 'canary.txt')
@@ -192,8 +201,7 @@ public static class TestPriv {
         # lock the folder itself, no /T: /T would walk through deep-link and change the canary
         icacls $prot /setowner "NT SERVICE\TrustedInstaller" /C /Q | Out-Null
         if ($LASTEXITCODE) { throw "setup: icacls /setowner failed" }
-        icacls $prot /inheritance:r /grant:r "NT SERVICE\TrustedInstaller:(OI)(CI)F" /C /Q | Out-Null
-        if ($LASTEXITCODE) { throw "setup: icacls /grant failed" }
+        Lock-ForTrustedInstaller $prot
         $listable = $true; try { [void][IO.Directory]::GetFileSystemEntries($prot) } catch { $listable = $false }
         Assert (-not $listable) 'setup: the protected folder cannot be listed by an administrator'
         if ($listable) {
@@ -217,7 +225,7 @@ public static class TestPriv {
         $prot2 = Join-Path $o18c 'Windows\System32\protected'; New-Item -ItemType Directory -Force $prot2 | Out-Null
         'x' | Set-Content (Join-Path $prot2 'locked.sys')
         icacls $prot2 /setowner "NT SERVICE\TrustedInstaller" /C /Q | Out-Null
-        icacls $prot2 /inheritance:r /grant:r "NT SERVICE\TrustedInstaller:(OI)(CI)F" /C /Q | Out-Null
+        Lock-ForTrustedInstaller $prot2
         Run @('-Target', $o18c, '-RunningWindows', $win, '-Force', '-SkipRestorePoint', '-StepTimeoutMinutes', '0')
         Assert ($code -eq 5 -and $last -match 'minute limit') 'exit 5 with its own message'
         Assert (Test-Path -LiteralPath $prot2) 'the protected part is still there'
