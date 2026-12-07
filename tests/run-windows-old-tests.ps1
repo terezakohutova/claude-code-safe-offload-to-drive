@@ -196,6 +196,11 @@ public static class TestPriv {
         if ($LASTEXITCODE) { throw "setup: icacls /grant failed" }
         $listable = $true; try { [void][IO.Directory]::GetFileSystemEntries($prot) } catch { $listable = $false }
         Assert (-not $listable) 'setup: the protected folder cannot be listed by an administrator'
+        if ($listable) {
+            "    diag: owner and access of the protected folder: $((Get-Acl -LiteralPath $prot).Sddl)"
+            whoami /priv | Select-String 'SeBackup|SeRestore|SeTakeOwnership' | ForEach-Object { "    diag: $($_.Line.Trim())" }
+            "    diag: user $(whoami), file system $((Get-Volume -DriveLetter $root[0] -ErrorAction SilentlyContinue).FileSystem)"
+        }
         Assert ((& $canaryAcl) -eq $sddlBefore) 'setup: canary owner and permissions untouched by the setup'
         Run @('-Target', $o18, '-RunningWindows', $win, '-Force', '-SkipRestorePoint')
         Assert ($code -eq 0 -and $last -match 'removed\.') 'exit 0, folder removed'
