@@ -147,6 +147,35 @@ try {
     "== 18. Real delete of a FAKE Windows.old (elevated shells only): protected folder, junction inside"
     if (-not $isAdmin) { "  SKIP  not elevated (CI runs this one)" }
     else {
+        # On a normal PC an administrator starts with the backup, restore and take-ownership privileges disabled.
+        # Some hosts (GitHub's Windows runners) start with them enabled, and then plain rd removes even a
+        # TrustedInstaller-only folder and the folder-by-folder step never runs. Disable them in this process;
+        # the script's process inherits that state, as it would on a normal PC, and enables them itself.
+        Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class TestPriv {
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValueW(string s, string n, out long l);
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct TP { public uint Count; public long Luid; public uint Attr; }
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool d, ref TP n, uint l, ref TP prev, out uint rl);
+    // Disables one privilege; returns true when it had been enabled.
+    public static bool Disable(string name) {
+        IntPtr t; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out t)) return false;
+        try {
+            TP tp = new TP(); tp.Count = 1; tp.Attr = 0;
+            if (!LookupPrivilegeValueW(null, name, out tp.Luid)) return false;
+            TP prev = new TP(); uint rl;
+            if (!AdjustTokenPrivileges(t, false, ref tp, (uint)Marshal.SizeOf(typeof(TP)), ref prev, out rl)) return false;
+            return prev.Count == 1 && (prev.Attr & 2) != 0;
+        } finally { CloseHandle(t); }
+    }
+}
+'@
+        foreach ($priv in 'SeBackupPrivilege', 'SeRestorePrivilege', 'SeTakeOwnershipPrivilege') {
+            if ([TestPriv]::Disable($priv)) { "  note  $priv was enabled in this shell, disabled for tests 18 and 18c" }
+        }
         $o18 = Join-Path $root 'r18\Windows.old'; New-FakeOld $o18
         $canary = Join-Path $root 'canary'; New-Item -ItemType Directory -Force $canary | Out-Null
         'do not touch' | Set-Content (Join-Path $canary 'canary.txt')
