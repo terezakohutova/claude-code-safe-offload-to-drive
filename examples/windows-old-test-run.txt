@@ -1,0 +1,163 @@
+== 1. -WhatIf on a valid layout: every check passes, nothing changes
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\Windows.old
+    Free space before: 40.0 GB
+    What if: Performing the operation "Create a restore point" on target "the system".
+    What if: Performing the operation "Delete the folder" on target "%TEMP%\windows-old-test-f925e68c\Windows.old".
+    WhatIf: the target and path checks passed, nothing was changed. A real run also needs -Force and administrator rights.
+  PASS  exit 0
+  PASS  says nothing was changed
+  PASS  shows the restore point it would create
+  PASS  shows the delete it would do
+  PASS  all files still there
+  PASS  running Windows untouched
+== 2. Same target written differently (relative, ..\, other case, trailing backslash)
+PS> remove-windows-old.ps1 -Target .\sub\..\WINDOWS.OLD\ -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\WINDOWS.OLD
+    Free space before: 40.0 GB
+    What if: Performing the operation "Create a restore point" on target "the system".
+    What if: Performing the operation "Delete the folder" on target "%TEMP%\windows-old-test-f925e68c\WINDOWS.OLD".
+    WhatIf: the target and path checks passed, nothing was changed. A real run also needs -Force and administrator rights.
+  PASS  resolved to the same folder, checks pass
+== 3. Target missing
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\gone\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\gone\Windows.old
+    %TEMP%\windows-old-test-f925e68c\gone\Windows.old does not exist, nothing to remove.
+  PASS  exit 0, nothing to do
+== 4. Target not named Windows.old
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\Projects -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\Projects
+    REFUSED: The target must be a folder named Windows.old. Nothing was deleted.
+  PASS  refused
+  PASS  folder intact
+== 5. A Windows.old that does not look like an old install
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\plain\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\plain\Windows.old
+    REFUSED: %TEMP%\windows-old-test-f925e68c\plain\Windows.old does not look like an old Windows install (no real Windows folder inside). Nothing was deleted.
+  PASS  refused
+  PASS  file intact
+== 6. Target is the running Windows
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\r6\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\r6\Windows.old -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\r6\Windows.old (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\r6\Windows.old
+    REFUSED: The target is the running Windows. Nothing was deleted.
+  PASS  refused
+== 7. Target inside the running Windows
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\r7\Win\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\r7\Win -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\r7\Win (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\r7\Win\Windows.old
+    REFUSED: The target is inside the running Windows. Nothing was deleted.
+  PASS  refused
+== 8. Running Windows inside the target
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\r8\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\r8\Windows.old\Windows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\r8\Windows.old\Windows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\r8\Windows.old
+    REFUSED: The running Windows is inside the target. Nothing was deleted.
+  PASS  refused
+== 9. Target is a junction (to a folder that looks like an old install)
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\r9\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\r9\Windows.old
+    REFUSED: %TEMP%\windows-old-test-f925e68c\r9\Windows.old is a link (or its attributes cannot be read), not the folder itself. Nothing was deleted.
+  PASS  refused
+  PASS  junction target intact
+== 10. Target inside the running Windows, reached through a junction higher up in the path
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\r10link\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\r7\Win -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\r7\Win (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\r10link\Windows.old
+    REFUSED: Resolved through links or a subst drive, the target (%TEMP%\windows-old-test-f925e68c\r7\Win\Windows.old) overlaps the running Windows. Nothing was deleted.
+  PASS  refused
+== 11. Target inside the running Windows, reached through a subst drive
+PS> remove-windows-old.ps1 -Target Q:\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\r7\Win -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\r7\Win (never touched)
+    Target:          Q:\Windows.old
+    REFUSED: Resolved through links or a subst drive, the target (%TEMP%\windows-old-test-f925e68c\r7\Win\Windows.old) overlaps the running Windows. Nothing was deleted.
+  PASS  refused
+== 12. The Windows folder inside the target is a junction (to the running Windows)
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\r12\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\r12\Windows.old
+    REFUSED: %TEMP%\windows-old-test-f925e68c\r12\Windows.old does not look like an old Windows install (no real Windows folder inside). Nothing was deleted.
+  PASS  refused
+== 13. Paths that are not plain local paths
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\%USERNAME%\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: The target contains * ? % or ! (%TEMP%\windows-old-test-f925e68c\%USERNAME%\Windows.old). Nothing was deleted.
+  PASS  refused: %TEMP%\windows-old-test-f925e68c\%USERNAME%\Windows.old
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\*\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: The target contains * ? % or ! (%TEMP%\windows-old-test-f925e68c\*\Windows.old). Nothing was deleted.
+  PASS  refused: %TEMP%\windows-old-test-f925e68c\*\Windows.old
+PS> remove-windows-old.ps1 -Target HKCU:\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: The target is not a file system path (HKCU:\Windows.old). Nothing was deleted.
+  PASS  refused: HKCU:\Windows.old
+PS> remove-windows-old.ps1 -Target \\localhost\C$\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: The target must be a local path, not UNC or \\?\ (\\localhost\C$\Windows.old). Nothing was deleted.
+  PASS  refused: \\localhost\C$\Windows.old
+PS> remove-windows-old.ps1 -Target \\?\%TEMP%\windows-old-test-f925e68c\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: The target contains * ? % or ! (\\?\%TEMP%\windows-old-test-f925e68c\Windows.old). Nothing was deleted.
+  PASS  refused: \\?\%TEMP%\windows-old-test-f925e68c\Windows.old
+== 14. Real run without -Force
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\Windows.old
+    REFUSED: Add -Force to delete (or -WhatIf to see what would happen). Nothing was deleted.
+  PASS  refused, nothing asked
+  PASS  all files still there
+== 15. Real run with -Force but without administrator rights
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -Force
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          %TEMP%\windows-old-test-f925e68c\Windows.old
+    REFUSED: Run PowerShell as administrator (or use -WhatIf to see what would happen). Nothing was deleted.
+  PASS  refused
+  PASS  all files still there
+== 16. 32-bit PowerShell
+PS> remove-windows-old.ps1 -Target %TEMP%\windows-old-test-f925e68c\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: This is 32-bit PowerShell, which sees a redirected System32. Use the 64-bit one. Nothing was deleted.
+  PASS  refused with a clear message
+== 17. A fake -RunningWindows cannot hide the real Windows folder
+PS> remove-windows-old.ps1 -Target C:\WINDOWS\Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    Running Windows: %TEMP%\windows-old-test-f925e68c\FakeWindows (never touched)
+    Target:          C:\WINDOWS\Windows.old
+    REFUSED: The target overlaps the Windows folder of this machine (C:\WINDOWS). Nothing was deleted.
+  PASS  refused
+== 18. Real delete of a FAKE Windows.old (elevated shells only): protected folder, junction inside
+  SKIP  not elevated (CI runs this one)
+== 18b. A relative target inside a folder whose name cmd would expand (%USERNAME%)
+PS> remove-windows-old.ps1 -Target Windows.old -RunningWindows %TEMP%\windows-old-test-f925e68c\FakeWindows -WhatIf
+    == Checks ==
+    REFUSED: The target, as a full path, contains * ? % or ! (%TEMP%\windows-old-test-f925e68c\%USERNAME%\Windows.old). Nothing was deleted.
+  PASS  refused on the full path
+== 19. Defaults on this machine, -WhatIf only (real C:\Windows.old is only looked at)
+PS> remove-windows-old.ps1 -WhatIf
+    == Checks ==
+    Running Windows: C:\WINDOWS (never touched)
+    Target:          C:\Windows.old
+    C:\Windows.old does not exist, nothing to remove.
+  PASS  checks pass or there is nothing to remove
+
+33 passed, 0 failed

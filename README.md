@@ -12,7 +12,7 @@ The disk is full and a few folders of old projects are the obvious thing to move
 
 The per-folder refusals are there because `check` and `delete` can be hours apart. Someone (or some agent) can keep working in a folder after it was frozen, a remote can lose files after it was checked, a restore can overwrite a file with one that carries an old date, or a folder can be renamed into a checked name. A timestamp alone misses the last two, so `delete` hashes each folder again right before it removes it. And because a big folder takes a while to hash, it first renames the folder aside: a file written to the old path during the check lands in a new folder that this run never touches, and a file someone holds open blocks the rename, so the folder is skipped. In every case the folder stays (or goes back) where it was and the output says why. `copy` also creates empty subfolders on the remote, so the folder structure survives, not only the files.
 
-One PowerShell file (tested on Windows PowerShell 5.1), plus [rclone](https://rclone.org) with a remote you already set up (`rclone config`). I run it from Claude Code: the agent runs `list`, shows me what got frozen, and only goes on to `copy`, `check` and `delete` when I say so.
+One PowerShell file, `safe-offload.ps1` (tested on Windows PowerShell 5.1), plus [rclone](https://rclone.org) with a remote you already set up (`rclone config`). I run it from Claude Code: the agent runs `list`, shows me what got frozen, and only goes on to `copy`, `check` and `delete` when I say so.
 
 ## Run it
 
@@ -35,6 +35,34 @@ powershell -NoProfile -File safe-offload.ps1 -Step delete -Source D:\old-project
 
 Folder names with `[`, `]`, `{` or `}` are escaped in the rclone filter. Without that, rclone would read them as a pattern and quietly skip the folder in both copy and check. State files are read as UTF-8, so a source path or folder name with diacritics works in Windows PowerShell 5.1 too.
 
+## Optional: remove Windows.old
+
+After a Windows upgrade, `C:\Windows.old` keeps the previous version, often 10 to 30 GB. Windows removes it after about 10 days, or through Settings > System > Storage > Temporary files. When that option is missing or never finishes, `remove-windows-old.ps1` does it with the same attitude as the offload: check first, refuse when unsure, say why. Once it has run you can no longer roll back to the previous Windows version.
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File remove-windows-old.ps1 -WhatIf
+powershell -NoProfile -ExecutionPolicy Bypass -File remove-windows-old.ps1 -Force
+```
+
+Run it with `-WhatIf` first. It runs the checks on the target and the paths and prints what it would do, without changing anything and without administrator rights. It cannot check `-Force` and administrator rights, and it does not show how long step 3 would take. The real run needs a 64-bit PowerShell opened with "Run as administrator" and `-Force`. There is no yes/no prompt on purpose: a prompt is answered by a single empty line on stdin, so an agent or a wrapper could confirm it without a human.
+
+It refuses (exit 2), and deletes nothing, when:
+
+- the path is not a plain local path: UNC, `\\?\`, another PowerShell provider, `*` or `?`, or `%` and `!`, which `cmd` would expand into another folder. This is checked on the full path too, so `-Target Windows.old` typed in a folder named `%USERNAME%` is refused,
+- the target is not a folder named `Windows.old`, or does not look like an old install (no real `Windows\System32` inside; a link there does not count),
+- the target is the running Windows folder, sits inside it or contains it. This is compared on the path as written and on the path Windows resolves (a junction higher up in the path, a `subst` drive), and always against this machine's real Windows folder as Windows reports it, whatever `-RunningWindows` says (that parameter exists only for the tests),
+- the target itself is a junction or symlink (or its attributes cannot be read), the running Windows kernel cannot be found, or PowerShell runs as 32-bit,
+- `-Force` is missing, or PowerShell is not elevated.
+
+Then:
+
+1. A restore point, unless `-SkipRestorePoint`. When Windows skips it (one per 24 hours by default, System Protection off, Windows Server), the output says "NOT created" and the script goes on. A restore point protects the running system; it does not bring Windows.old back.
+2. `rd /s /q`. It removes junctions and symlinks inside the folder as links, without deleting what they point to.
+3. Only if something is left (most of a real Windows.old belongs to TrustedInstaller): a walk through what is left, one folder at a time, that never follows a link. A link it finds is removed as a link. Each folder gets owner Administrators and one rule, full control for Administrators. The script sets both itself, on a handle opened on the folder (a link would be opened as the link and skipped), with a call that changes only that folder and passes nothing on to what is inside. `takeown /R` and `icacls /T` would walk through a junction inside Windows.old and change the owner and permissions of live files elsewhere on the disk, which is why they are not used. Starting `takeown` and `icacls` once per folder instead would be safe but slow: a real Windows.old has a couple of hundred thousand folders, and at about a tenth of a second per process that is many hours. In-process it should take milliseconds per folder (not timed on a real Windows.old). A read-only file loses that attribute, because `rd` cannot clear it without rights on the file itself; a file with more than one hard link is left as it is, since its attributes would change under its other names too. Folders left behind after exit 4 or 5 keep only the Administrators rule. The walk stops after `-StepTimeoutMinutes` (60).
+4. `rd /s /q` again, then a check that the running Windows kernel is still where it was, and the free space before and after.
+
+Exit codes: 0 removed (or nothing to remove, or `-WhatIf`), 1 unexpected error (for example `Add-Type` blocked by AppLocker, WDAC or Constrained Language Mode; the script stops where it is), 2 refused, 3 the running Windows kernel is missing afterwards, 4 part of the folder is still there (locked files; restart and run it again), 5 the walk in step 3 hit its time limit (run it again; it goes on with what is left). Each `rd` gets at most an hour. A log goes to `%TEMP%\remove-windows-old.log`.
+
 ## Tests
 
 ```
@@ -43,6 +71,18 @@ powershell -NoProfile -File tests\run-tests.ps1 -Rclone C:\tools\rclone.exe
 ```
 
 The tests build throwaway folders in the temp directory and use a second local folder as the "remote", which rclone accepts with no config, so nothing leaves the machine. They cover the happy path, a source path and a folder name with diacritics, a folder with brackets in its name, a folder changed after `list`, a corrupted remote file, a remote file lost after `check`, a file overwritten after `check` with an old date, a folder renamed into a checked name, a remote file that `copy` must not overwrite, a file held open during `delete`, empty subfolders, a leftover `.offload-pending` folder (never listed, `list` warns about it), and a state folder from another source. Most of those came from two rounds of blind review: the first found two ways the first version could delete data, the second found a third (a file written during the final check), which the rename-aside step closes. [examples/test-run.txt](examples/test-run.txt) is the output of one run, with the temp path shortened to `%TEMP%` (a non-UTF-8 console prints the diacritics as plain letters, and the Windows error text is shortened to its English wording). CI runs them on Windows.
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-windows-old-tests.ps1
+```
+
+In a normal shell the Windows.old tests never let the script delete anything. They build fake layouts in the temp directory (a fake "running Windows" with `System32\ntoskrnl.exe`, a fake `Windows.old` with `Windows\System32`) and run `-WhatIf` and refusals: a valid layout under `-WhatIf` (every check passes, every file is still there), the same target written as a relative path with `..\`, another case and a trailing backslash, a missing target, a target with another name, a `Windows.old` that is not an old install, the target being the running Windows, inside it or containing it, the target being a junction, the target reached through a junction higher up in the path and through a `subst` drive, a `Windows` folder inside the target that is a junction, paths with `%`, `*`, a registry path, UNC and `\\?\`, a real run without `-Force`, without administrator rights, from 32-bit PowerShell, a fake `-RunningWindows` next to a target inside the real Windows folder, and the defaults on the machine itself with `-WhatIf`.
+
+One more normal-shell case: `-Target Windows.old` typed in a folder named `%USERNAME%` is refused on the full path.
+
+In an elevated shell, which is what the CI runner is, two more tests really delete fake `Windows.old` folders in the temp directory. The first has a folder only TrustedInstaller may touch with a read-only file in it, and two junctions pointing at a canary folder outside. It checks that the protected folder really cannot be listed after the setup, that the folder-by-folder step ran, removed the junction inside it as a link and cleared the read-only file, that the fake folder is gone, and that the owner and permissions of the canary folder and file are unchanged. The second runs with `-StepTimeoutMinutes 0`, expects exit 5 with the protected part still there, and then a second run that removes the rest. No test touches a real `C:\Windows.old`; on the machine itself the script has only run with `-WhatIf`.
+
+Most of these cases came from two rounds of blind review. The first found that the fallback step of the first version could never run (one line on stderr ended the script under `$ErrorActionPreference = 'Stop'`), that `takeown /R` and `icacls /T` follow junctions, and that `cmd` would expand `%` in the path into another folder. The second found that `%` still got through in the current folder of a relative target, that one `takeown` and one `icacls` process per folder would take about 13 hours on a real Windows.old, and that the elevated test's own setup used `icacls /T` through the junction it was meant to protect. [examples/windows-old-test-run.txt](examples/windows-old-test-run.txt) is the output of one run in a normal shell.
 
 ## License
 

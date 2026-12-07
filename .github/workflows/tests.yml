@@ -23,3 +23,6 @@ jobs:
       - name: End-to-end tests in Windows PowerShell 5.1 (local folder as the remote, no network)
         shell: pwsh
         run: powershell -NoProfile -File tests\run-tests.ps1 -Rclone $env:RCLONE
+      - name: remove-windows-old.ps1 on fake folders (-WhatIf and refusals; elevated runner also deletes a fake Windows.old)
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-windows-old-tests.ps1
