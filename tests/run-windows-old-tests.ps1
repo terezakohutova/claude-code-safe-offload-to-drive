@@ -147,10 +147,10 @@ try {
     "== 18. Real delete of a FAKE Windows.old (elevated shells only): protected folder, junction inside"
     if (-not $isAdmin) { "  SKIP  not elevated (CI runs this one)" }
     else {
-        # On a normal PC an administrator starts with the backup, restore and take-ownership privileges disabled.
-        # Some hosts (GitHub's Windows runners) start with them enabled, and then plain rd removes even a
-        # TrustedInstaller-only folder and the folder-by-folder step never runs. Disable them in this process;
-        # the script's process inherits that state, as it would on a normal PC, and enables them itself.
+        # An administrator normally starts with the backup, restore and take-ownership privileges disabled.
+        # If this shell has them enabled, plain rd removes even a TrustedInstaller-only folder and the
+        # folder-by-folder step never runs. Disable them here; the script's process inherits that state,
+        # as on a normal PC, and enables them itself.
         Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class TestPriv {
@@ -224,11 +224,16 @@ public static class TestPriv {
         $o18c = Join-Path $root 'r18c\Windows.old'; New-FakeOld $o18c
         $prot2 = Join-Path $o18c 'Windows\System32\protected'; New-Item -ItemType Directory -Force $prot2 | Out-Null
         'x' | Set-Content (Join-Path $prot2 'locked.sys')
-        icacls $prot2 /setowner "NT SERVICE\TrustedInstaller" /C /Q | Out-Null
-        Lock-ForTrustedInstaller $prot2
-        Run @('-Target', $o18c, '-RunningWindows', $win, '-Force', '-SkipRestorePoint', '-StepTimeoutMinutes', '0')
-        Assert ($code -eq 5 -and $last -match 'minute limit') 'exit 5 with its own message'
-        Assert (Test-Path -LiteralPath $prot2) 'the protected part is still there'
+        # Once the script has enabled its privileges, rd alone can finish a small tree, so an open file keeps
+        # part of it in place, as a file in use would on a real PC. Opened before the folder is locked.
+        $held = [IO.File]::Open((Join-Path $prot2 'locked.sys'), 'Open', 'Read', 'None')
+        try {
+            icacls $prot2 /setowner "NT SERVICE\TrustedInstaller" /C /Q | Out-Null
+            Lock-ForTrustedInstaller $prot2
+            Run @('-Target', $o18c, '-RunningWindows', $win, '-Force', '-SkipRestorePoint', '-StepTimeoutMinutes', '0')
+            Assert ($code -eq 5 -and $last -match 'minute limit') 'exit 5 with its own message'
+            Assert (Test-Path -LiteralPath $prot2) 'the protected part is still there'
+        } finally { $held.Dispose() }
         Run @('-Target', $o18c, '-RunningWindows', $win, '-Force', '-SkipRestorePoint')
         Assert ($code -eq 0 -and -not (Test-Path -LiteralPath $o18c)) 'a second run removes the rest'
     }
