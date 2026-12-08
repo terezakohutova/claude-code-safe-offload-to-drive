@@ -1,4 +1,4 @@
-<img src=".github/brand/header.png" alt="Acc. No. 011 · Safe Offload to Drive: Move old folders to cloud storage and delete them locally only after a verified copy." width="100%">
+<img src=".github/brand/header.png" alt="Safe Offload to Drive: Move old folders to cloud storage and delete them locally only after a verified copy." width="100%">
 
 # Safe offload to cloud storage
 
@@ -92,4 +92,4 @@ MIT, see [LICENSE](LICENSE).
 
 ---
 
-<sub>Acc. No. 011 in <a href="https://github.com/terezakohutova">Tereza Kohutová's collection</a> of tested tools for marketing work with Claude Code.</sub>
+<sub>Part of <a href="https://github.com/terezakohutova">Tereza Kohutová's collection</a> of tested tools for marketing work with Claude Code.</sub>
