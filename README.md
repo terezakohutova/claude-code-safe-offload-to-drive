@@ -1,3 +1,5 @@
+<img src=".github/brand/header.png" alt="Acc. No. 011 · Safe Offload to Drive: Move old folders to cloud storage and delete them locally only after a verified copy." width="100%">
+
 # Safe offload to cloud storage
 
 The disk is full and a few folders of old projects are the obvious thing to move. Most people copy them somewhere, look at the destination, and delete. This script does the same thing in five steps, each refusing to run unless the step before it actually worked:
@@ -87,3 +89,7 @@ Most of these cases came from two rounds of blind review. The first found that t
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+---
+
+<sub>Acc. No. 011 in <a href="https://github.com/terezakohutova">Tereza Kohutová's collection</a> of tested tools for marketing work with Claude Code.</sub>
