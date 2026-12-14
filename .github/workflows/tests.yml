@@ -26,3 +26,6 @@ jobs:
       - name: remove-windows-old.ps1 on fake folders (-WhatIf and refusals; elevated runner also deletes a fake Windows.old)
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-windows-old-tests.ps1
+      - name: nightly-backup.ps1 end-to-end (killed run, time limit, mutex, no DNS; local folder as the remote)
+        shell: pwsh
+        run: powershell -NoProfile -File tests\run-nightly-backup-tests.ps1 -Rclone $env:RCLONE
